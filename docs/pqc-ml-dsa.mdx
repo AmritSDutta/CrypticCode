@@ -1,0 +1,80 @@
+---
+title: ML-DSA Signatures
+description: Post-quantum digital signatures with ML-DSA-65 through the BouncyCastle provider.
+---
+
+# ML-DSA Signatures
+
+ML-DSA (FIPS 204) is a **digital signature** scheme based on lattices. Only the owner of the
+private key can sign, and anyone with the public key can verify. It is the post-quantum
+replacement for RSA and ECDSA signatures.
+
+`MlDsaService` in the `com.example.demo.pqc` package wraps it. The API is the JDK's own
+`Signature` class, with BouncyCastle (`bcprov-jdk18on` 1.87) as the provider.
+
+## Methods
+
+| Method | What it does |
+|--------|--------------|
+| `generateKeyPair()` | Generates an ML-DSA-65 `KeyPair` |
+| `sign(privateKey, payload)` | Signs the payload bytes and returns the signature |
+| `verify(publicKey, payload, signature)` | Returns `true` only for an intact signature |
+
+## Usage
+
+```java
+MlDsaService dsaService = MlDsaService.getInstance();
+KeyPair keyPair = dsaService.generateKeyPair();
+byte[] payload = "Spring Boot 4.2.1 PQC payload".getBytes(StandardCharsets.UTF_8);
+
+byte[] signature = dsaService.sign(keyPair.getPrivate(), payload);
+
+boolean valid = dsaService.verify(keyPair.getPublic(), payload, signature); // true
+```
+
+```mermaid
+flowchart TD
+  Keys["ML-DSA-65 key pair"] --> Sign["sign with the private key"]
+  Payload["payload bytes"] --> Sign
+  Sign --> Sig["signature - 3309 bytes"]
+  Sig --> Verify["verify with the public key"]
+  Payload --> Verify
+  Verify --> Result["true or false"]
+```
+
+## Measured sizes for ML-DSA-65
+
+| Item | Size |
+|------|------|
+| Signature | 3309 bytes |
+| Public key (X.509 encoded) | 1974 bytes |
+
+Signatures and keys are much larger than with RSA, where a signature for a 4096-bit key is 512
+bytes. Plan for that when signatures go into tokens, certificates or packets.
+
+Other parameter sets are available through `MLDSAParameterSpec.ml_dsa_44` (smaller) and
+`MLDSAParameterSpec.ml_dsa_87` (larger). Pass them to `initialize` in `generateKeyPair`.
+
+## What to notice
+
+**Any change breaks the signature.** The tests flip a single bit in the payload and a single bit
+in the signature. Both are rejected.
+
+**The payload is raw bytes.** ML-DSA hashes the message internally. There is no need to hash it
+first, and no separate "hash then sign" mode to choose.
+
+**The provider is named explicitly.** Every lookup passes `"BC"`, so the result does not depend on
+the order of the installed security providers.
+
+**Compare with the RSA example.** `AsymmetricRSAService` encrypts with the private key, which is
+the shape of a signature but not a secure one. `MlDsaService` uses the `Signature` class the way it
+is meant to be used. See [RSA](/rsa) and [Security notes](/security-notes).
+
+**Signing is not encrypting.** A signature proves who wrote a message. It does not hide the
+message. To protect the content, combine ML-DSA with [ML-KEM and hybrid
+encryption](/pqc-ml-kem).
+
+## This snippet needed no change
+
+Unlike the ML-KEM example, the ML-DSA code worked as first written: `MLDSAParameterSpec.ml_dsa_65`
+exists in BouncyCastle 1.87, and sign and verify succeeded on the first run.

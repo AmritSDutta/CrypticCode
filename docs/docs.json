@@ -11,7 +11,7 @@
     "groups": [
       { "group": "Getting Started", "pages": ["index", "getting-started", "architecture"] },
       { "group": "Upgrade", "pages": ["upgrade"] },
-      { "group": "Cryptography Guides", "pages": ["symmetric-encryption", "bouncycastle-provider", "rsa", "hashing", "keystore"] },
+      { "group": "Cryptography Guides", "pages": ["symmetric-encryption", "bouncycastle-provider", "rsa", "hashing", "keystore", "pqc-ml-kem", "pqc-ml-dsa"] },
       { "group": "Reference", "pages": ["testing", "security-notes"] }
     ]
   }

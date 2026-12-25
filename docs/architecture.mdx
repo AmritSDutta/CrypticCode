@@ -20,6 +20,11 @@ src/
         KeyStoreService.java            PKCS12 keystore
       bouncycastle/
         BCEncryptionService.java        AES-GCM through the BouncyCastle provider
+      pqc/                             post-quantum cryptography, also via BouncyCastle
+        MlKemService.java               ML-KEM-768 key encapsulation
+        MlDsaService.java               ML-DSA-65 signatures
+        HybridEncryptionService.java    ML-KEM plus HKDF plus AES-GCM
+        HybridCipherText.java           record sent to the receiver
     resources/
       application.properties
   test/
@@ -28,6 +33,10 @@ src/
       crypto/                           one test class per crypto service
       bouncycastle/
         BCEncryptionServiceTest.java
+      pqc/
+        MlKemServiceTest.java
+        MlDsaServiceTest.java
+        HybridEncryptionServiceTest.java
       util/
         TestJCADetails.java             JVM and provider checks
 build.gradle
@@ -71,6 +80,9 @@ The H2 database driver is on the classpath as a runtime dependency, but no code 
 | `AsymmetricRSAService` | `new` | An RSA key pair and a raw `RSA` cipher |
 | `HashingService` | `HashingService.getInstance()` | A `MessageDigest` for SHA-256 |
 | `KeyStoreService` | `KeyStoreService.getInstance(password, dir)` | An in-memory PKCS12 keystore and its file |
+| `MlKemService` | `MlKemService.getInstance()` | ML-KEM-768 key encapsulation |
+| `MlDsaService` | `MlDsaService.getInstance()` | ML-DSA-65 signatures |
+| `HybridEncryptionService` | `HybridEncryptionService.getInstance()` | ML-KEM, HKDF and AES-GCM together; builds on `MlKemService` |
 
 The two encryption services follow the same three steps:
 

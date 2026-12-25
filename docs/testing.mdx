@@ -29,6 +29,9 @@ Gradle runs the tests with the JDK 25 toolchain. The report is written to
 | `AsymmetricRSAServiceTest` | A key pair is a 4096-bit RSA pair, and the RSA round trip works |
 | `HashingServiceTest` | A hash is stable, changes with the input and has a fixed length |
 | `KeyStoreServiceTest` | Keys can be stored, read back, saved to disk and loaded again |
+| `MlKemServiceTest` | Both sides of ML-KEM get the same secret, sizes are fixed, and a wrong private key does not reveal it |
+| `MlDsaServiceTest` | An ML-DSA signature verifies, and a changed payload or signature is rejected |
+| `HybridEncryptionServiceTest` | A hybrid message round-trips, and a tampered ciphertext is rejected |
 | `TestJCADetails` | Environment checks: the AES key length limit and the list of security providers |
 
 ## Patterns used by the tests

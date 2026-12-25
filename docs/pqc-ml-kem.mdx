@@ -1,0 +1,129 @@
+---
+title: ML-KEM and Hybrid Encryption
+description: Post-quantum key encapsulation with ML-KEM-768, and how to combine it with HKDF and AES-GCM in a hybrid encryption.
+---
+
+# ML-KEM and Hybrid Encryption
+
+ML-KEM (FIPS 203) is a **key encapsulation mechanism**. Two parties end up with the same shared
+secret without ever sending that secret over the wire. A conventional cipher then uses the secret
+to protect the actual data. ML-KEM is considered resistant to attacks by quantum computers, unlike
+RSA or ECDH key exchange.
+
+The `javax.crypto.KEM` API is part of the JDK since Java 24. The implementation comes from
+BouncyCastle, which the project already uses (`bcprov-jdk18on` 1.87).
+
+Three small classes cover the topic, each in the `com.example.demo.pqc` package:
+
+| Class | Responsibility |
+|-------|----------------|
+| `MlKemService` | Key encapsulation only |
+| `HybridCipherText` | A record that carries what the receiver needs to decrypt |
+| `HybridEncryptionService` | ML-KEM plus HKDF plus AES-GCM |
+
+## MlKemService - key encapsulation
+
+```java
+MlKemService kemService = MlKemService.getInstance();
+KeyPair receiverKeys = kemService.generateKeyPair();          // ML-KEM-768
+
+// Sender: needs only the receiver's public key
+KEM.Encapsulated encapsulated = kemService.encapsulate(receiverKeys.getPublic());
+byte[] toSend = encapsulated.encapsulation();                 // safe to send
+
+// Receiver: recovers the same secret from the encapsulation
+SecretKey sharedSecret = kemService.decapsulate(receiverKeys.getPrivate(), toSend);
+```
+
+`KEM.Encapsulated` has two parts: `key()` is the shared secret and `encapsulation()` is the
+wrapped form of it that travels to the receiver.
+
+### Measured sizes for ML-KEM-768
+
+| Item | Size |
+|------|------|
+| Shared secret | 32 bytes |
+| Encapsulation | 1088 bytes |
+| Public key (X.509 encoded) | 1206 bytes |
+
+Other parameter sets are available through `MLKEMParameterSpec.ml_kem_512` and
+`MLKEMParameterSpec.ml_kem_1024`.
+
+### Where the original snippet needed a change
+
+The first version of the example used this line:
+
+```java
+kpg.initialize(KEMParameterSpec.ml_kem_768);   // does not compile with BouncyCastle 1.87
+```
+
+`KEMParameterSpec` has no `ml_kem_768` field in 1.87. The parameter sets live in
+`MLKEMParameterSpec`, and a parameter spec is required:
+
+```java
+import org.bouncycastle.jcajce.spec.MLKEMParameterSpec;
+
+kpg.initialize(MLKEMParameterSpec.ml_kem_768);
+```
+
+## HybridEncryptionService - using the secret
+
+A KEM only agrees on a secret. `HybridEncryptionService` shows the complete flow that is
+recommended for real data: the secret goes through HKDF to become an AES key, and AES-GCM
+encrypts the message.
+
+```mermaid
+flowchart TD
+  Pub["Receiver public key"] --> Enc["ML-KEM encapsulate"]
+  Enc --> Caps["Encapsulation - 1088 bytes"]
+  Enc --> Secret["Shared secret - 32 bytes"]
+  Secret --> Hkdf["HKDF with SHA-256"]
+  Hkdf --> Aes["AES-256-GCM encrypt"]
+  Plain["plainText"] --> Aes
+  Aes --> Out["iv and ciphertext"]
+```
+
+```java
+HybridEncryptionService service = HybridEncryptionService.getInstance();
+KeyPair receiverKeys = MlKemService.getInstance().generateKeyPair();
+
+// Sender
+HybridCipherText sent = service.encrypt(receiverKeys.getPublic(), "Nice to see you there");
+
+// Receiver
+String plainText = service.decrypt(receiverKeys.getPrivate(), sent);
+```
+
+`HybridCipherText` is a record with three fields: `encapsulation()`, `iv()` and `cipherText()`.
+All three must reach the receiver. None of them is secret.
+
+### Why HKDF sits between the KEM and AES
+
+The key that `encapsulate()` returns is labelled with the algorithm `Generic`, not `AES`. The JDK
+on Java 25 does accept it directly as an AES-GCM key, so the extra step is not needed to make the
+code run. It is there because it is the right design:
+
+- **A KEM secret is keying material, not a key.** A key derivation function turns it into a key
+  that is tied to one purpose.
+- **Domain separation.** The HKDF `info` value (`"CrypticCode hybrid demo"`) makes sure the same
+  secret can never produce the same key for a different use.
+
+### Why it does not reuse GCMService
+
+`GCMService` creates its IV internally and keeps it in a private field, with no way to hand an IV
+in from outside. A hybrid message needs the IV to travel with the ciphertext, so
+`HybridEncryptionService` contains its own short AES-GCM code. `GCMService` is unchanged.
+
+## What to notice
+
+**The wrong private key does not fail loudly.** Decapsulating with a private key that does not
+match the public key returns a *different* secret instead of throwing an error. This is by design
+in ML-KEM, so that an attacker cannot tell whether a decapsulation was valid. The error shows up
+later, when AES-GCM rejects the message with `AEADBadTagException`.
+
+**Encapsulation is randomized.** Calling `encapsulate()` twice with the same public key gives two
+different encapsulations and two different secrets.
+
+**The public key is not a certificate.** ML-KEM only works if the sender really has the
+receiver's public key. Authenticating that key is a separate problem, for example with
+[ML-DSA](/pqc-ml-dsa) or with a traditional certificate chain.
