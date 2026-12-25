@@ -1,0 +1,69 @@
+---
+title: Security Notes
+description: The security limits of each example in CrypticCode, and what production code should do instead.
+---
+
+# Security Notes
+
+CrypticCode exists to show how the JDK cryptography API works. It does not show how to build a
+secure product. This page lists, per service, what is unsafe and what to do instead.
+
+## Summary
+
+| Service | Problem | Use instead |
+|---------|---------|-------------|
+| `DESEncryptionService` | DES has a 56-bit key and can be brute-forced; CBC does not detect tampering | AES in GCM mode |
+| `GCMService` | The IV is kept in a field and must never repeat under the same key | A fresh random 96-bit nonce per message, sent with the ciphertext |
+| `BCEncryptionService` | Same as `GCMService`; adds a dependency without a security benefit here | Same as `GCMService` |
+| `AsymmetricRSAService` | Bare `RSA` cipher, private-key "encryption", no padding scheme of your choice | `Signature` with `SHA256withRSA`, or OAEP padding for encryption |
+| `HashingService` | Unsalted, fast hash | Argon2, scrypt or PBKDF2 with a salt for passwords |
+| `KeyStoreService` | One password for the store and all entries; password handled as a `String` | Separate entry passwords; clear passwords after use |
+
+## Symmetric encryption
+
+**DES is broken.** A 56-bit key is small enough to search exhaustively with today's hardware. Keep
+`DESEncryptionService` as a CBC example and do not use it for anything real.
+
+**Never reuse a GCM nonce.** Encrypting two messages with the same key and the same IV exposes the
+authentication key and lets an attacker forge ciphertexts. The service avoids this while it is
+used as intended, because `encrypt` creates a new random IV each time. But the IV lives in a field:
+
+- Two threads sharing one service can overwrite each other's IV.
+- The IV is not stored with the ciphertext, so the design cannot scale beyond one message per
+  instance.
+
+Prefer a fresh service per message, or return the IV together with the ciphertext.
+
+**Random does not mean unique.** A 16-byte random IV gives a very small chance of collision. The
+GCM standard recommends 96-bit nonces.
+
+## RSA
+
+**Name the full transformation.** `Cipher.getInstance("RSA")` leaves the padding to the provider.
+State it explicitly.
+
+**Private-key encryption is not a signature scheme.** Running a cipher with the private key does
+not hash the message. Use the `Signature` class, or RSA-PSS.
+
+## Hashing
+
+**A plain hash does not protect a password.** SHA-256 is fast, so an attacker can test billions of
+guesses per second. Use a slow function built for passwords, with a unique salt per user.
+
+**Do not use the hash as a signature.** Without a key, anyone can recompute it. Use HMAC when you
+need to prove that a value comes from someone who holds a key.
+
+## Keystore
+
+**The password is passed around as a `String`.** Strings stay in memory until the garbage
+collector removes them, and cannot be wiped. Production code uses `char[]` and clears it.
+
+**One password opens everything.** Use a different password per entry where it matters.
+
+**Keep keystore files out of version control.** The project's `.gitignore` excludes `*.ks`,
+`*.jks`, `*.p12` and `*.pfx`.
+
+## Dependency
+
+Spring Boot 4.2.1 and BouncyCastle 1.87 were current when the project was upgraded. Check for
+newer patch releases before relying on them, and keep an eye on security advisories for both.

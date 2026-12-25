@@ -1,0 +1,84 @@
+---
+title: Architecture
+description: Project layout, how the classes relate, and what Spring Boot actually does here.
+---
+
+# Architecture
+
+## Project layout
+
+```text
+src/
+  main/
+    java/com/example/demo/
+      CrypticApplication.java          Spring Boot entry point
+      crypto/
+        AsymmetricRSAService.java      RSA key pair and raw RSA cipher
+        DESEncryptionService.java       DES in CBC mode
+        GCMService.java                 AES in GCM mode
+        HashingService.java             SHA-256
+        KeyStoreService.java            PKCS12 keystore
+      bouncycastle/
+        BCEncryptionService.java        AES-GCM through the BouncyCastle provider
+    resources/
+      application.properties
+  test/
+    java/com/example/demo/
+      CrypticApplicationTests.java      context starts
+      crypto/                           one test class per crypto service
+      bouncycastle/
+        BCEncryptionServiceTest.java
+      util/
+        TestJCADetails.java             JVM and provider checks
+build.gradle
+settings.gradle
+```
+
+The project name in `settings.gradle` is still `demo`, so the build output is called
+`demo-0.0.1-SNAPSHOT.jar` even though the app class is `CrypticApplication`.
+
+## How the pieces connect
+
+```mermaid
+flowchart TD
+  Boot["CrypticApplication"] --> Ctx["Spring Boot web context with no endpoints"]
+  Tests["JUnit tests"] --> Services["Service classes"]
+  Services --> Jca["JCA and JCE API"]
+  Jca --> Jdk["JDK providers - SunJCE and SunRsaSign"]
+  Jca --> Bc["BouncyCastle provider - only when BC is requested"]
+```
+
+## What Spring Boot does here
+
+`CrypticApplication` is a standard `@SpringBootApplication` entry point. Thanks to
+`spring-boot-starter-web` it starts an embedded Tomcat, but the project has no controllers, so the
+server has nothing to serve.
+
+The crypto classes are **not** Spring beans. They carry no annotations, are never injected, and
+are created by the tests with `new` or with a static `getInstance` factory. You could delete Spring
+Boot and every crypto test would still make sense; the only test that needs it is
+`contextLoads`, which checks that the application context starts.
+
+The H2 database driver is on the classpath as a runtime dependency, but no code uses it.
+
+## The shape every service shares
+
+| Class | How you get one | What it wraps |
+|-------|-----------------|---------------|
+| `DESEncryptionService` | `new` | `DES/CBC/PKCS5Padding` |
+| `GCMService` | `new` | `AES/GCM/NoPadding` |
+| `BCEncryptionService` | `BCEncryptionService.getInstance()` | `AES/GCM/NoPadding` through the BouncyCastle provider |
+| `AsymmetricRSAService` | `new` | An RSA key pair and a raw `RSA` cipher |
+| `HashingService` | `HashingService.getInstance()` | A `MessageDigest` for SHA-256 |
+| `KeyStoreService` | `KeyStoreService.getInstance(password, dir)` | An in-memory PKCS12 keystore and its file |
+
+The two encryption services follow the same three steps:
+
+1. `getKeySimple()` creates a fresh secret key with `KeyGenerator`.
+2. `encrypt(key, plainText)` generates a random IV, stores it in a field and returns the
+   ciphertext as bytes.
+3. `decrypt(key, cipherText)` reuses the stored IV and returns a `String`.
+
+Because the IV lives in an instance field, encryption and decryption must happen on the **same**
+instance, and one instance must not be shared between threads. See
+[Symmetric encryption](/symmetric-encryption) for the details.

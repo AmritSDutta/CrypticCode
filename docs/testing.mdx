@@ -1,0 +1,73 @@
+---
+title: Testing
+description: What each test class covers, how to run the suite, and where to find the report.
+---
+
+# Testing
+
+The tests are the only callers of the crypto services, so they double as usage examples. They use
+JUnit Jupiter through Spring Boot's test starter.
+
+## Running the tests
+
+```bash
+./gradlew test
+./gradlew build        # tests plus compilation and packaging
+```
+
+Gradle runs the tests with the JDK 25 toolchain. The report is written to
+`build/reports/tests/test/index.html`, and it includes everything the tests print to `System.out`.
+
+## Test classes
+
+| Test class | What it checks |
+|------------|----------------|
+| `CrypticApplicationTests` | The Spring Boot application context starts |
+| `DesEncryptionTest` | DES encryption returns data, and a round trip gives back the input |
+| `GCMEncryptionTest` | AES allows long keys, AES-GCM encrypts, and a round trip gives back the input |
+| `BCEncryptionServiceTest` | The same round trip through the BouncyCastle provider |
+| `AsymmetricRSAServiceTest` | A key pair is a 4096-bit RSA pair, and the RSA round trip works |
+| `HashingServiceTest` | A hash is stable, changes with the input and has a fixed length |
+| `KeyStoreServiceTest` | Keys can be stored, read back, saved to disk and loaded again |
+| `TestJCADetails` | Environment checks: the AES key length limit and the list of security providers |
+
+## Patterns used by the tests
+
+**Round trip.** Most tests encrypt a fixed phrase, decrypt the result and assert that the output
+equals the input.
+
+```java
+SecretKey key = encryptionService.getKeySimple();
+byte[] encryptedText = encryptionService.encrypt(key, toBeEncrypted);
+String decryptedText = encryptionService.decrypt(key, encryptedText);
+Assertions.assertEquals(toBeEncrypted, decryptedText);
+```
+
+**Printing results.** Several tests print the encrypted bytes or a hash. That is for learning, not
+for asserting. The output is visible in the test report.
+
+**A temporary folder.** `KeyStoreServiceTest` uses JUnit's `@TempDir`:
+
+```java
+@TempDir
+Path tempDir;
+```
+
+Each test gets its own folder, which JUnit deletes afterwards.
+
+## Environment checks in `TestJCADetails`
+
+This class looks at the JVM rather than at the project code:
+
+- `testMaxAllowedKeyLength` asserts that AES allows an effectively unlimited key length. It
+  fails on a JVM with restricted cryptography policy, where a 256-bit AES key cannot be used.
+- `testProvidersDetails` prints every installed security provider with its description.
+- `testAdditionalProvidersDetails` registers BouncyCastle and asserts that it is present.
+
+Tests share one JVM, so a provider registered by one test is visible to the others. That is why
+the last test checks for the provider itself instead of counting providers.
+
+## What changed in the upgrade
+
+Three tests failed on the first build with the new stack, and one more was tied to a fixed folder
+on one machine. The [upgrade page](/upgrade) lists each failure with its cause and fix.

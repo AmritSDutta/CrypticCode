@@ -2,6 +2,7 @@ package com.example.demo.crypto;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 public class HashingService {
 
@@ -17,6 +18,7 @@ public class HashingService {
 
     public String getHash(String toBeHashed)  {
         byte[] hashedBytes = messageDigest.digest(toBeHashed.getBytes());
-        return new String(hashedBytes);
+        // hex keeps the full 32-byte digest; new String(bytes) is lossy with a UTF-8 default charset
+        return HexFormat.of().formatHex(hashedBytes);
     }
 }

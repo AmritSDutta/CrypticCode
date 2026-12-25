@@ -1,0 +1,75 @@
+---
+title: BouncyCastle Provider
+description: How BCEncryptionService registers the BouncyCastle provider and asks for AES-GCM by provider name.
+---
+
+# BouncyCastle Provider
+
+The JDK ships with its own security providers such as `SunJCE` and `SunRsaSign`. BouncyCastle is an
+extra provider that implements many more algorithms. `BCEncryptionService` shows how to add it and
+how to ask for it explicitly.
+
+The dependency is `org.bouncycastle:bcprov-jdk18on`.
+
+## Registering the provider
+
+```java
+public static BCEncryptionService getInstance() {
+    Security.insertProviderAt(new BouncyCastleProvider(), Security.getProviders().length + 1);
+    return new BCEncryptionService();
+}
+```
+
+`getInstance` appends BouncyCastle to the **end** of the provider list and returns a new service.
+The constructor is private, so this factory is the only way to create one.
+
+Adding a provider at the end keeps every existing assignment unchanged. When code asks for an
+algorithm without naming a provider, the JDK still returns the JDK implementation. BouncyCastle is
+used only for algorithms no earlier provider offers, or when code asks for it by name.
+
+If a provider with the same name is already installed, `insertProviderAt` rejects the new one and
+returns -1. The call is therefore safe to repeat.
+
+## Asking for BouncyCastle by name
+
+```java
+Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", "BC");
+```
+
+The second argument is the provider name. `"BC"` is the name `BouncyCastleProvider` registers
+under. With this form the cipher always comes from BouncyCastle, whatever the provider order is.
+
+The transformation and the parameters are the same as in `GCMService`: a 256-bit AES key, a
+16-byte IV and a 128-bit tag. The only differences are the provider and the factory method.
+
+## Side by side
+
+| | `GCMService` | `BCEncryptionService` |
+|---|---|---|
+| Creation | `new GCMService()` | `BCEncryptionService.getInstance()` |
+| Cipher lookup | `Cipher.getInstance("AES/GCM/NoPadding")` | `Cipher.getInstance("AES/GCM/NoPadding", "BC")` |
+| Provider used | The first JDK provider that implements it | BouncyCastle |
+| Extra exceptions | None | `NoSuchProviderException` |
+
+## What the tests print
+
+`BCEncryptionServiceTest` prints the provider of each cipher. On the upgraded project the output
+contains `Enc Provider : BC`.
+
+`TestJCADetails` (in the `util` test package) lists every installed provider with its name and
+description, then checks that BouncyCastle is registered. You can see the output in the test
+report at `build/reports/tests/test/index.html`.
+
+## The commented-out block
+
+At the end of `BCEncryptionService` there is a commented-out method that builds an
+`AEADParameterSpec` with a fixed nonce and associated data taken from hex strings. It is not used.
+It is a reminder of two things the active code leaves out:
+
+- `GCMParameterSpec` is the JDK class for GCM. `AEADParameterSpec` is the more general form and
+  accepts additional authenticated data (AAD).
+- A fixed nonce is acceptable only in examples. Real code needs a fresh nonce for every message.
+
+When you upgrade BouncyCastle, check that the artifact name still matches your JDK. The project
+moved from `bcprov-jdk15on` to `bcprov-jdk18on` during the upgrade; see
+[Upgrade to the modern stack](/upgrade).

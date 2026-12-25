@@ -1,0 +1,64 @@
+---
+title: Getting Started
+description: Prerequisites, build and test commands, running the app, and previewing these docs.
+---
+
+# Getting Started
+
+## Requirements
+
+| Tool | Version needed | Why |
+|------|----------------|-----|
+| JDK | 25 | `build.gradle` sets a Java toolchain of 25, so Gradle compiles and tests with JDK 25 |
+| JVM for Gradle itself | 17 to 27 | Gradle 9.9.4 must run on one of these; it can differ from the toolchain |
+| Internet access | - | The first build downloads Spring Boot and the other dependencies |
+
+Gradle finds the JDK 25 toolchain on its own if it is installed in a standard location. On the
+machine used for the upgrade, Gradle ran on JDK 27 and picked up JDK 25 from `C:\Program Files\Java`
+without any configuration.
+
+## Build and test
+
+Run from the repository root:
+
+```bash
+./gradlew build      # compile, package and run the tests
+./gradlew test       # run the tests only
+```
+
+Both commands use the Gradle wrapper, so you do not need Gradle installed. A successful build
+ends with `BUILD SUCCESSFUL` and writes two jars to `build/libs`: `demo-0.0.1-SNAPSHOT.jar`, the
+executable Spring Boot jar, and `demo-0.0.1-SNAPSHOT-plain.jar`, the plain one.
+
+The HTML test report is written to `build/reports/tests/test/index.html`.
+
+## Run the app
+
+```bash
+./gradlew bootRun
+```
+
+Spring Boot starts an embedded Tomcat on port 8080. The project defines no endpoints, so a
+request to `http://localhost:8080/` answers with a JSON 404. That is the expected result: it only
+proves the application context and the web server start. Stop it with `Ctrl+C`.
+
+## Preview these docs
+
+The documentation is a docs7 site (`@upstash/docs7`). With Node.js 20.19 or newer and the docs7
+CLI installed, run:
+
+```bash
+docs7 dev docs --port 3333
+```
+
+Then open `http://localhost:3333`. Pages reload as you edit them. The sidebar search box filters
+the navigation; full-text search works only on a hosted build.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `Could not find or load main class org.gradle.wrapper.GradleWrapperMain` | `gradle/wrapper/gradle-wrapper.jar` is missing | Run `gradle wrapper --gradle-version 9.9.4 --distribution-type bin` with any installed Gradle |
+| Gradle refuses to start with an unsupported Java version | The JVM running Gradle is newer than Gradle supports | Point `JAVA_HOME` at a JDK between 17 and 27 |
+| `No matching toolchains found` | JDK 25 is not installed or not detected | Install JDK 25, or pass its location with `-Dorg.gradle.java.installations.paths=<path>` |
+| IntelliJ cannot import the project | Its Gradle setting points at a Gradle installation that no longer exists | In the Gradle settings, choose the wrapper and a Gradle JVM between 17 and 27 |

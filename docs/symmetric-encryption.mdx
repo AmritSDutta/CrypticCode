@@ -1,0 +1,78 @@
+---
+title: Symmetric Encryption
+description: DES in CBC mode and AES in GCM mode, their key, IV and tag parameters, and how to use the two services.
+---
+
+# Symmetric Encryption
+
+Two services encrypt and decrypt with a shared secret key:
+
+- `DESEncryptionService` uses **`DES/CBC/PKCS5Padding`**. DES is broken by modern standards and is
+  here only to show how a block cipher in CBC mode works.
+- `GCMService` uses **`AES/GCM/NoPadding`**. GCM is an authenticated mode: it also detects whether
+  the ciphertext was altered.
+
+## Parameters
+
+| Setting | `DESEncryptionService` | `GCMService` |
+|---------|------------------------|--------------|
+| Transformation | `DES/CBC/PKCS5Padding` | `AES/GCM/NoPadding` |
+| Key algorithm | DES | AES |
+| Key size | Default DES key (56 effective bits) | 256 bits |
+| IV length | 8 bytes (`MAX_IV_LENGTH`) | 16 bytes (`GCM_IV_LENGTH`) |
+| Authentication tag | None | 16 bytes = 128 bits (`GCM_TAG_LENGTH * 8`) |
+| Provider | Default JDK provider | Default JDK provider (SunJCE on JDK 25) |
+
+## How a call flows
+
+```mermaid
+flowchart TD
+  Key["SecretKey from getKeySimple"] --> Enc["encrypt - Cipher in ENCRYPT_MODE"]
+  Iv["Fresh random IV stored in a field"] --> Enc
+  Plain["plainText as UTF-8 bytes"] --> Enc
+  Enc --> CipherText["ciphertext as bytes"]
+  CipherText --> Dec["decrypt - Cipher in DECRYPT_MODE"]
+  Key --> Dec
+  Iv -->|same instance field| Dec
+  Dec --> Result["String built from the plaintext bytes"]
+```
+
+## Usage
+
+The same three calls work for both services:
+
+```java
+GCMService service = new GCMService();
+SecretKey key = service.getKeySimple();
+
+byte[] cipherText = service.encrypt(key, "Nice to see you there");
+String plainText = service.decrypt(key, cipherText); // "Nice to see you there"
+```
+
+For DES, replace the class with `DESEncryptionService`. To get the provider BouncyCastle instead
+of the JDK default, see [BouncyCastle provider](/bouncycastle-provider).
+
+## What to notice
+
+**The IV is random and stored on the instance.** `encrypt` fills a new IV with `SecureRandom` and
+keeps it in a private field. `decrypt` reads that same field. Two consequences follow:
+
+- Encryption and decryption must use the same service instance.
+- Calling `encrypt` again overwrites the IV, so the previous ciphertext can no longer be decrypted
+  by this instance.
+
+Real code sends the IV next to the ciphertext, because an IV does not have to be secret.
+
+**GCM takes its parameters as bits, not bytes.** The code multiplies the tag length by 8 before
+building the `GCMParameterSpec`. Passing 16 there would ask for a 16-bit tag.
+
+**CBC needs padding, GCM does not.** `PKCS5Padding` fills the last block. With GCM the
+`NoPadding` part of the transformation is required.
+
+**A tampered GCM ciphertext fails.** `decrypt` throws `AEADBadTagException`, a subclass of
+`BadPaddingException`, when the tag does not match. CBC cannot detect tampering of this kind.
+
+**The plaintext comes back with the default charset.** `decrypt` calls `new String(bytes)` with no
+charset. That is UTF-8 on current JDKs, so it round-trips the UTF-8 bytes written by `encrypt`.
+
+For the security implications, see [Security notes](/security-notes).

@@ -32,12 +32,10 @@ public class TestJCADetails {
 
     @Test
     public void testAdditionalProvidersDetails() {
-        int noOfProviders =  Security.getProviders().length;
+        // another test may have registered BouncyCastle already, so the provider count may not grow
         Security.insertProviderAt(new BouncyCastleProvider(),Security.getProviders().length+1);
-        Provider[] providers = Security.getProviders();
-        Assertions.assertTrue(providers.length > noOfProviders);
-        //providers[Security.getProviders().length-1].getServices().stream().forEach(serv -> System.out.print("\t\t"+ serv));
-        System.out.println("No of services in Newly added provider : "+providers[Security.getProviders().length-1]
-                                                                                        .getServices().size());
+        Provider bcProvider = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME);
+        Assertions.assertNotNull(bcProvider);
+        System.out.println("No of services in BouncyCastle provider : " + bcProvider.getServices().size());
     }
 }

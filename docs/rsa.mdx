@@ -1,0 +1,87 @@
+---
+title: RSA
+description: AsymmetricRSAService generates a 4096-bit RSA key pair and applies the raw RSA cipher with the private key.
+---
+
+# RSA
+
+RSA is asymmetric: it uses a pair of keys. `AsymmetricRSAService` generates a 4096-bit pair and
+uses the `Cipher` class directly with either key.
+
+RSA is much slower than AES and can only encrypt data shorter than its key. In practice RSA
+encrypts a small AES key, and AES encrypts the data.
+
+## Methods
+
+| Method | What it does |
+|--------|--------------|
+| `getRSAKeys()` | Generates a 4096-bit `KeyPair` with `KeyPairGenerator` |
+| `encryptMessage(plainText, privateKey)` | Encrypts with the **private** key and returns bytes |
+| `decryptMessage(encryptedText, publicKey)` | Decrypts with the **public** key and returns bytes |
+
+## Key generation
+
+```java
+private static final int KEY_SIZE = 4096;
+private static final String ALGO = "RSA";
+
+public KeyPair getRSAKeys() throws Exception {
+    SecureRandom secureRandom = new SecureRandom();
+    KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance(ALGO);
+    keyPairGenerator.initialize(KEY_SIZE, secureRandom);
+    return keyPairGenerator.generateKeyPair();
+}
+```
+
+Generating a 4096-bit pair is the slow part. On the machine used for the upgrade, the RSA round
+trip test took a few seconds while the DES tests finished in a few milliseconds. On JDK 25 the
+`SunRsaSign` provider supplies the generator.
+
+## The keys are used the other way round
+
+Normal RSA **encryption** uses the public key, and only the private key can decrypt it. This
+service does the opposite: it encrypts with the private key so that anyone with the public key can
+"decrypt". That is the shape of a **signature**: only the owner of the private key can produce the
+data, and everyone can verify it.
+
+It is still not a real signature. The code runs the bare cipher without a hash and without a
+padding scheme designed for signatures. For signatures, use the `Signature` class, for example
+with `SHA256withRSA`.
+
+## What the bare transformation means
+
+The code asks for `Cipher.getInstance("RSA")` with no mode and no padding, so the provider picks
+its default. Measured on JDK 25 with the default provider:
+
+- The output is always 512 bytes for a 4096-bit key.
+- A plaintext of 501 bytes is the most that fits. 502 bytes throw `IllegalBlockSizeException`.
+
+Those numbers match PKCS#1 v1.5 padding, which needs 11 bytes. Naming the full transformation
+(`RSA/ECB/PKCS1Padding` or `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`) in the `getInstance` call
+makes the choice explicit instead of relying on the provider default.
+
+## Usage
+
+```java
+AsymmetricRSAService service = new AsymmetricRSAService();
+KeyPair keyPair = service.getRSAKeys();
+
+byte[] encrypted = service.encryptMessage("Hello World!", keyPair.getPrivate());
+byte[] decrypted = service.decryptMessage(encrypted, keyPair.getPublic());
+
+String plainText = new String(decrypted); // "Hello World!"
+```
+
+`encryptMessage` returns bytes because the result is binary. The test prints it with
+`Base64.getEncoder().encodeToString(...)`.
+
+## The tests
+
+`AsymmetricRSAServiceTest` has two tests:
+
+- `testRSA` runs the full round trip and checks that the decrypted text equals the input.
+- `testKeyPairs` checks that both keys exist and that the private key is a 4096-bit RSA key.
+
+The second test used to compare the length of the keys' `toString()` output. That stopped working
+on current JDKs, which no longer print private key material. The test now reads the modulus size
+with `RSAKey.getModulus().bitLength()`.

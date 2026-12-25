@@ -1,0 +1,37 @@
+---
+title: Introduction
+description: CrypticCode is a small JCA and JCE learning sandbox covering DES, AES-GCM, RSA, SHA-256, keystores and the BouncyCastle provider.
+---
+
+# CrypticCode
+
+CrypticCode is a learning sandbox for the cryptography API built into the JDK (JCA and JCE).
+Each service class shows one idea - a cipher, a hash, a keystore or an extra security provider -
+and a JUnit test exercises it.
+
+It is **not** a library or a security product. There are no REST endpoints, nothing is exposed on
+the network, and several examples use algorithms that are kept only because they are easy to
+study. Read [Security notes](/security-notes) before reusing any of it.
+
+## What is inside
+
+| Topic | Where to read |
+|------|----------------|
+| Building, testing and running the project | [Getting started](/getting-started) |
+| How the classes fit together | [Architecture](/architecture) |
+| Move from Java 8 and Spring Boot 2.5 to Java 25 and Spring Boot 4.2 | [Upgrade to the modern stack](/upgrade) |
+| DES in CBC mode and AES in GCM mode | [Symmetric encryption](/symmetric-encryption) |
+| Using BouncyCastle instead of the JDK provider | [BouncyCastle provider](/bouncycastle-provider) |
+| RSA key pairs and raw RSA with a cipher | [RSA](/rsa) |
+| SHA-256 hashing | [Hashing](/hashing) |
+| Storing secret keys in a PKCS12 file | [Keystore](/keystore) |
+| What the tests check and how to run them | [Testing](/testing) |
+
+## Where to start
+
+1. Follow [Getting started](/getting-started) to build and run the tests.
+2. Skim [Architecture](/architecture) - the project is small, and every service has the same shape.
+3. Open a guide for the algorithm you care about.
+
+If you are bringing an old Java project forward, the [upgrade page](/upgrade) lists every version
+that moved and the behaviour that changed underneath the code.

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions;
 import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.interfaces.RSAKey;
 import java.util.Base64;
 
 public class AsymmetricRSAServiceTest {
@@ -35,8 +36,8 @@ public class AsymmetricRSAServiceTest {
         Assertions.assertNotNull(keyPair);
         Assertions.assertNotNull(keyPair.getPrivate());
         Assertions.assertNotNull(keyPair.getPublic());
-        Assertions.assertTrue(keyPair.getPrivate().toString().length() >
-                keyPair.getPublic().toString().length());
+        // modern JDKs do not print private key material in toString(), so check the real key size
+        Assertions.assertEquals(4096, ((RSAKey) keyPair.getPrivate()).getModulus().bitLength());
     }
 
     private String getEncodedString(byte[] toBeEncoded) {

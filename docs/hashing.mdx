@@ -1,0 +1,84 @@
+---
+title: Hashing
+description: HashingService computes a SHA-256 digest and returns it as a hex string.
+---
+
+# Hashing
+
+A hash maps any input to a fixed-length value. `HashingService` computes the **SHA-256** digest of
+a string. Hashing is one-way: there is no key and no way to "decrypt" a digest.
+
+## The class
+
+```java
+public class HashingService {
+
+    private static final String ALGO = "SHA-256";
+    private final MessageDigest messageDigest;
+
+    private HashingService() throws NoSuchAlgorithmException {
+        messageDigest = MessageDigest.getInstance(ALGO);
+    }
+
+    public static HashingService getInstance() throws NoSuchAlgorithmException {
+        return new HashingService();
+    }
+
+    public String getHash(String toBeHashed)  {
+        byte[] hashedBytes = messageDigest.digest(toBeHashed.getBytes());
+        return HexFormat.of().formatHex(hashedBytes);
+    }
+}
+```
+
+The constructor is private. `getInstance` creates a `MessageDigest` for SHA-256 and returns a new
+service around it.
+
+## Usage
+
+```java
+HashingService hashingService = HashingService.getInstance();
+
+String hash = hashingService.getHash("I am going to be hashed");
+// "1b0ca72ec711fcec092e0acfec74f2033dbe70531019892e2bf9be2a0d53c84d" - the same input always gives the same value
+```
+
+## What to notice
+
+**The result is hex.** `getHash` returns 64 lowercase hex characters, which stand for the 32
+bytes of a SHA-256 digest. Hex is lossless: every digest becomes a different string, and the string
+is safe to store, print and compare.
+
+**This changed in the upgrade.** The method used to return `new String(hashedBytes)`. On a JDK whose default
+charset has one character per byte, such as Java 8 on Windows, that gave a 32-character string.
+Since Java 18 the default charset is UTF-8, where some byte sequences are invalid and collapse
+into one replacement character, so a digest could come back 31 characters long. A test that
+compared two hash lengths caught it. See [Upgrade to the modern stack](/upgrade).
+
+**The digest object is reused.** `MessageDigest.digest` resets the digest after each call, so the
+same service can hash many inputs in a row and still give independent results. `MessageDigest` is
+not thread-safe, so do not share one service between threads.
+
+**The input is converted with the default charset.** `getBytes()` uses UTF-8 on current JDKs.
+The same text on an old JDK with a different charset produced a different digest.
+
+**The same input always gives the same hash.** That is what makes a hash useful for detecting
+changes, and what makes it unsuitable for passwords on its own. See [Security notes](/security-notes).
+
+## The tests
+
+`HashingServiceTest` shows the three properties of a hash:
+
+| Test | Property |
+|------|----------|
+| `testHash` | The same input hashed twice gives the same value |
+| `testPseudoRandomness` | Changing one character gives a completely different hash |
+| `testHashLength` | A twice-as-long input gives a hash of the same length |
+
+The tests print each hash Base64-encoded, which is only a way to display it.
+
+## Next
+
+- To protect a password, do not hash it directly. Use a slow password hashing function such as
+  Argon2, scrypt or PBKDF2 with a salt.
+- To store the key used by the encryption services, see [Keystore](/keystore).
